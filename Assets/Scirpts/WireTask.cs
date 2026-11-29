@@ -1,10 +1,20 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
+/// <summary>
+/// Lets the player drag a wire endpoint to its matching endpoint in the wiring minigame.
+/// </summary>
 public class WireTask : MonoBehaviour
 {
+    [Header("References")]
     public SpriteRenderer wireEnd;
     public GameObject lightOn;
+    [SerializeField] private Camera taskCamera;
+
+    [Header("Interaction")]
+    [SerializeField, Min(0f)] private float dragHitPadding = 0.2f;
+    [SerializeField, Min(0f)] private float connectionRadius = 0.35f;
 
     private Transform wireInTransform;
     private SpriteRenderer wireInRenderer;
@@ -39,6 +49,7 @@ public class WireTask : MonoBehaviour
             return;
         }
 
+        taskCamera = ResolveTaskCamera();
         startPoint = transform.parent.position;
         startPosition = transform.position;
         startRotation = transform.rotation;
@@ -52,17 +63,16 @@ public class WireTask : MonoBehaviour
     private void Update()
     {
         Mouse mouse = Mouse.current;
-        Camera mainCamera = Camera.main;
-        if (mouse == null || mainCamera == null || isConnected)
+        if (mouse == null || isConnected)
             return;
 
-        Vector2 screenPosition = mouse.position.ReadValue();
-        float cameraDistance = transform.position.z - mainCamera.transform.position.z;
-        Vector3 pointerPosition = mainCamera.ScreenToWorldPoint(
-            new Vector3(screenPosition.x, screenPosition.y, cameraDistance));
-        pointerPosition.z = transform.position.z;
+        if (taskCamera == null || !taskCamera.isActiveAndEnabled)
+            taskCamera = ResolveTaskCamera();
 
-        if (!isDragging && mouse.leftButton.wasPressedThisFrame && wireCollider.OverlapPoint(pointerPosition))
+        if (taskCamera == null || !TryGetPointerWorldPosition(mouse, out Vector3 pointerPosition))
+            return;
+
+        if (!isDragging && mouse.leftButton.wasPressedThisFrame && IsPointerOverWire(pointerPosition))
             isDragging = true;
 
         if (isDragging && mouse.leftButton.isPressed)
@@ -76,37 +86,70 @@ public class WireTask : MonoBehaviour
         }
     }
 
+    private Camera ResolveTaskCamera()
+    {
+        Camera[] cameras = Camera.allCameras;
+        foreach (Camera candidate in cameras)
+        {
+            if (candidate != null && candidate.isActiveAndEnabled && candidate.gameObject.scene == gameObject.scene)
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private bool TryGetPointerWorldPosition(Mouse mouse, out Vector3 pointerPosition)
+    {
+        Ray pointerRay = taskCamera.ScreenPointToRay(mouse.position.ReadValue());
+        Plane wirePlane = new Plane(transform.forward, transform.position);
+        if (wirePlane.Raycast(pointerRay, out float distance))
+        {
+            pointerPosition = pointerRay.GetPoint(distance);
+            return true;
+        }
+
+        pointerPosition = Vector3.zero;
+        return false;
+    }
+
+    private bool IsPointerOverWire(Vector3 pointerPosition)
+    {
+        Bounds bounds = wireCollider.bounds;
+        return Mathf.Abs(pointerPosition.x - bounds.center.x) <= bounds.extents.x + dragHitPadding &&
+               Mathf.Abs(pointerPosition.y - bounds.center.y) <= bounds.extents.y + dragHitPadding;
+    }
+
     private void DragWire(Vector3 pointerPosition)
     {
-        const float connectionRadius = 0.25f;
         Collider2D[] colliders = Physics2D.OverlapCircleAll(pointerPosition, connectionRadius);
-
         foreach (Collider2D collider in colliders)
         {
             if (collider == wireCollider)
                 continue;
 
             WireTask targetWire = collider.GetComponent<WireTask>();
-            if (targetWire == null || targetWire == this || targetWire.isConnected)
+            if (targetWire == null || targetWire == this || targetWire.isConnected || !AreMatchingWires(targetWire))
                 continue;
 
             Vector3 targetPosition = collider.bounds.center;
             UpdateWire(targetPosition);
+            if (SwitchCount.instance != null)
+                SwitchCount.instance.SwitchChange(1);
 
-            if (transform.parent != null && targetWire.transform.parent != null &&
-                transform.parent.name == targetWire.transform.parent.name)
-            {
-                if (SwitchCount.instance != null)
-                    SwitchCount.instance.SwitchChange(1);
-
-                targetWire.CompleteConnection();
-                CompleteConnection();
-            }
-
+            targetWire.CompleteConnection();
+            CompleteConnection();
             return;
         }
 
         UpdateWire(pointerPosition);
+    }
+
+    private bool AreMatchingWires(WireTask targetWire)
+    {
+        Transform thisWireRoot = transform.parent;
+        Transform targetWireRoot = targetWire.transform.parent;
+        return thisWireRoot != null && targetWireRoot != null &&
+               string.Equals(thisWireRoot.name, targetWireRoot.name, System.StringComparison.Ordinal);
     }
 
     private void UpdateWire(Vector3 endpoint)

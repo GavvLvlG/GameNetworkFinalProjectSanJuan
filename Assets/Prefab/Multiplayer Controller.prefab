@@ -291,6 +291,7 @@ MonoBehaviour:
   _interactRange: 3
   _interactionCamera: {fileID: 7357078367146455234}
   _pickupResponseTimeout: 1
+  _completionDisplaySeconds: 1.5
 --- !u!114 &5160811314111883534
 MonoBehaviour:
   m_ObjectHideFlags: 0

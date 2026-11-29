@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 2931019257697756421}
   - component: {fileID: 602541156262432252}
   - component: {fileID: 3831279517962843156}
+  - component: {fileID: 7078285615899613652}
   m_Layer: 0
   m_Name: Item
   m_TagString: Untagged
@@ -156,7 +157,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 415866824
+  GlobalObjectIdHash: 1471989575
   InScenePlacedSourceGlobalObjectIdHash: 1471989575
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -233,6 +234,7 @@ MonoBehaviour:
   _holdDistance: 3
   _minHoldDistance: 1.8
   _stuckDropTime: 0.5
+  _rotationUpdateInterval: 0.02
   HeldBy:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
@@ -255,3 +257,15 @@ MonoBehaviour:
   UseRigidBodyForMotion: 0
   AutoUpdateKinematicState: 1
   AutoSetKinematicOnDespawn: 1
+--- !u!114 &7078285615899613652
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8962305814189608433}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3dc12339987464456b2e7af89e819164, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ToolboxItem

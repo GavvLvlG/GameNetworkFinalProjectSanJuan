@@ -8,6 +8,7 @@ public class SwitchCount : MonoBehaviour
     public GameObject wintext;
 
     private int onCount;
+    private bool hasNotifiedCompletion;
 
     private void Awake()
     {
@@ -25,11 +26,22 @@ public class SwitchCount : MonoBehaviour
 
     public void SwitchChange(int points)
     {
-        onCount += points;
+        onCount = Mathf.Max(0, onCount + points);
 
-        if (onCount >= switchCount && wintext != null)
-            wintext.SetActive(true);
+        if (switchCount > 0 && onCount >= switchCount)
+        {
+            if (wintext != null)
+                wintext.SetActive(true);
+
+            if (!hasNotifiedCompletion)
+            {
+                hasNotifiedCompletion = true;
+                TaskMinigameEvents.NotifyCompleted();
+            }
+        }
         else if (wintext != null)
+        {
             wintext.SetActive(false);
+        }
     }
 }
