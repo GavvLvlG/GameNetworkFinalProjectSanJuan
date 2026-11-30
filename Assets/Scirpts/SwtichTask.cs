@@ -24,9 +24,6 @@ public class SwitchTask : MonoBehaviour
         ApplyVisualState();
     }
 
-    /// <summary>
-    /// Restores this switch to its authored state and returns whether it starts on.
-    /// </summary>
     public bool ResetTaskState()
     {
         isOn = initialIsOn;
