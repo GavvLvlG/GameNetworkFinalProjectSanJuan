@@ -16,6 +16,8 @@ public class StabilizeSteering : MonoBehaviour, IDragHandler, IEndDragHandler
 
     private Canvas parentCanvas;
     private RectTransform steeringTarget;
+    private Vector2 initialAnchoredPosition;
+    private Color initialCrosshairColor;
     private bool isCompleted;
 
     private void Awake()
@@ -40,6 +42,8 @@ public class StabilizeSteering : MonoBehaviour, IDragHandler, IEndDragHandler
         }
 
         parentCanvas = crosshair.GetComponentInParent<Canvas>();
+        initialAnchoredPosition = crosshair.anchoredPosition;
+        initialCrosshairColor = crosshairImage != null ? crosshairImage.color : Color.white;
     }
 
     private void Start()
@@ -48,6 +52,23 @@ public class StabilizeSteering : MonoBehaviour, IDragHandler, IEndDragHandler
             completionPrompt.SetActive(false);
     }
 
+    /// <summary>
+    /// Restores the steering minigame to its authored crosshair position and visual state.
+    /// </summary>
+    public void ResetTaskState()
+    {
+        isCompleted = false;
+        if (crosshair != null)
+            crosshair.anchoredPosition = initialAnchoredPosition;
+        if (crosshairImage != null)
+            crosshairImage.color = initialCrosshairColor;
+        if (completionPrompt != null)
+            completionPrompt.SetActive(false);
+    }
+
+    /// <summary>
+    /// Moves the crosshair in response to a pointer drag.
+    /// </summary>
     public void OnDrag(PointerEventData eventData)
     {
         if (isCompleted)
@@ -56,8 +77,13 @@ public class StabilizeSteering : MonoBehaviour, IDragHandler, IEndDragHandler
         float scaleFactor = parentCanvas != null ? Mathf.Max(parentCanvas.scaleFactor, 0.0001f) : 1f;
         crosshair.anchoredPosition += eventData.delta / scaleFactor;
         CheckTargetAlignment();
+        if (!isCompleted)
+            TaskMinigameEvents.NotifySteeringStateChanged(crosshair.anchoredPosition, false);
     }
 
+    /// <summary>
+    /// Checks whether the final dragged position completes the steering task.
+    /// </summary>
     public void OnEndDrag(PointerEventData eventData)
     {
         if (!isCompleted)
@@ -86,6 +112,30 @@ public class StabilizeSteering : MonoBehaviour, IDragHandler, IEndDragHandler
         if (completionPrompt != null)
             completionPrompt.SetActive(true);
 
+        TaskMinigameEvents.NotifySteeringStateChanged(crosshair.anchoredPosition, true);
         Debug.Log("Steering Stabilized! Task Complete.", this);
+    }
+
+    /// <summary>
+    /// Applies synchronized steering progress without triggering local completion events.
+    /// </summary>
+    public static void ApplyNetworkState(Vector2 anchoredPosition, bool completed)
+    {
+        StabilizeSteering[] steeringTasks = FindObjectsByType<StabilizeSteering>(FindObjectsSortMode.None);
+        foreach (StabilizeSteering steeringTask in steeringTasks)
+        {
+            if (steeringTask == null || steeringTask.crosshair == null)
+                continue;
+
+            steeringTask.crosshair.anchoredPosition = anchoredPosition;
+            if (!completed)
+                continue;
+
+            steeringTask.isCompleted = true;
+            if (steeringTask.crosshairImage != null)
+                steeringTask.crosshairImage.color = steeringTask.lockedColor;
+            if (steeringTask.completionPrompt != null)
+                steeringTask.completionPrompt.SetActive(true);
+        }
     }
 }

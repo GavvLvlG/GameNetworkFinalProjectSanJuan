@@ -1,5 +1,6 @@
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Collects owner input and simulates movement on the server to prevent client-authored transform movement.
@@ -7,9 +8,13 @@ using UnityEngine;
 [RequireComponent(typeof(CharacterController))]
 public class PlayerMovement : NetworkBehaviour
 {
-    private const float InputSendInterval = 1f / 20f;
-    private const float StaleInputTimeout = 0.25f;
+    private const float InputSendInterval = 1f / 30f;
+    private const float MinimumServerInputInterval = 1f / 45f;
+    private const float StaleInputTimeout = 0.2f;
     private const float MaximumTurnRate = 720f;
+    private const float MaximumCameraPredictionOffset = 0.75f;
+    private const float CameraPredictionDecayDelay = 0.4f;
+    private const float CameraPredictionDecaySpeed = 2f;
 
     [Header("Movement")]
     [SerializeField] private float moveSpeed = 5f;
@@ -32,6 +37,9 @@ public class PlayerMovement : NetworkBehaviour
     [SerializeField] private bool lockCursorOnStart = true;
 
     private CharacterController _characterController;
+    private PlayerInput _playerInput;
+    private InputAction _movementAction;
+    private InputAction _lookAction;
     private float _verticalVelocity;
     private float _cameraPitch;
     private Vector2 _serverMoveInput;
@@ -40,6 +48,13 @@ public class PlayerMovement : NetworkBehaviour
     private float _lastInputReceivedTime;
     private float _nextInputSendTime;
     private float _nextServerInputAcceptTime;
+    private Vector2 _ownerMoveInput;
+    private bool _ownerSprinting;
+    private Vector3 _cameraPivotBaseLocalPosition;
+    private Vector3 _ownerCameraPredictionOffset;
+    private Vector3 _lastNetworkRootPosition;
+    private float _lastNetworkRootMovementTime;
+    private bool _cameraPredictionInitialized;
 
     private void Awake()
     {
@@ -59,8 +74,77 @@ public class PlayerMovement : NetworkBehaviour
         _serverYaw = transform.eulerAngles.y;
         _lastInputReceivedTime = Time.unscaledTime;
 
-        if (IsOwner && IsClient && lockCursorOnStart)
-            SetCursorLocked(true);
+        if (IsOwner && IsClient)
+        {
+            CacheOwnerInputActions();
+            ResetCameraPrediction();
+            if (lockCursorOnStart && Mouse.current != null)
+                SetCursorLocked(true);
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        ResetCameraPrediction();
+        _movementAction = null;
+        _lookAction = null;
+        _playerInput = null;
+    }
+
+    private void OnDisable()
+    {
+        ResetCameraPrediction();
+    }
+
+    private void ResetCameraPrediction()
+    {
+        _ownerCameraPredictionOffset = Vector3.zero;
+        _ownerMoveInput = Vector2.zero;
+        _ownerSprinting = false;
+        if (cameraPivot != null)
+        {
+            if (_cameraPredictionInitialized)
+                cameraPivot.localPosition = _cameraPivotBaseLocalPosition;
+            _cameraPivotBaseLocalPosition = cameraPivot.localPosition;
+        }
+        _lastNetworkRootPosition = transform.position;
+        _lastNetworkRootMovementTime = Time.unscaledTime;
+        _cameraPredictionInitialized = cameraPivot != null;
+    }
+
+    private void CacheOwnerInputActions()
+    {
+        _playerInput = GetComponent<PlayerInput>();
+        if (_playerInput == null || _playerInput.actions == null)
+            return;
+
+        _movementAction = _playerInput.actions.FindAction("Player/Movement", false);
+        _lookAction = _playerInput.actions.FindAction("Player/Look", false);
+    }
+
+    private void LateUpdate()
+    {
+        if (!IsOwner || !IsClient || IsServer || !enabled || cameraPivot == null || !_cameraPredictionInitialized)
+            return;
+
+        Vector3 authoritativeRootDelta = transform.position - _lastNetworkRootPosition;
+        _lastNetworkRootPosition = transform.position;
+        if (authoritativeRootDelta.sqrMagnitude > 0.000001f)
+        {
+            _ownerCameraPredictionOffset -= transform.InverseTransformVector(authoritativeRootDelta);
+            _lastNetworkRootMovementTime = Time.unscaledTime;
+        }
+
+        float predictionSpeed = _ownerSprinting ? sprintSpeed : moveSpeed;
+        Vector3 localPredictedMovement = new Vector3(_ownerMoveInput.x, 0f, _ownerMoveInput.y) * Mathf.Max(0f, predictionSpeed) * Time.deltaTime;
+        _ownerCameraPredictionOffset += localPredictedMovement;
+        _ownerCameraPredictionOffset.x = Mathf.Clamp(_ownerCameraPredictionOffset.x, -MaximumCameraPredictionOffset, MaximumCameraPredictionOffset);
+        _ownerCameraPredictionOffset.z = Mathf.Clamp(_ownerCameraPredictionOffset.z, -MaximumCameraPredictionOffset, MaximumCameraPredictionOffset);
+
+        if (_ownerMoveInput.sqrMagnitude < 0.001f && Time.unscaledTime - _lastNetworkRootMovementTime > CameraPredictionDecayDelay)
+            _ownerCameraPredictionOffset = Vector3.MoveTowards(_ownerCameraPredictionOffset, Vector3.zero, CameraPredictionDecaySpeed * Time.deltaTime);
+
+        cameraPivot.localPosition = _cameraPivotBaseLocalPosition + _ownerCameraPredictionOffset;
     }
 
     private void Update()
@@ -76,9 +160,15 @@ public class PlayerMovement : NetworkBehaviour
     {
         HandleLook();
 
-        Vector2 input = Vector2.ClampMagnitude(
-            new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), 1f);
-        bool sprinting = Input.GetKey(KeyCode.LeftShift);
+        Vector2 input = _movementAction != null && _movementAction.enabled
+            ? _movementAction.ReadValue<Vector2>()
+            : Vector2.zero;
+        input = Vector2.ClampMagnitude(input, 1f);
+        _ownerMoveInput = input;
+
+        Keyboard keyboard = Keyboard.current;
+        bool sprinting = keyboard != null && keyboard.leftShiftKey.isPressed;
+        _ownerSprinting = sprinting;
         float yaw = transform.eulerAngles.y;
 
         if (IsServer)
@@ -94,20 +184,22 @@ public class PlayerMovement : NetworkBehaviour
             SubmitMovementInputRpc(input, sprinting, yaw);
         }
 
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             SetCursorLocked(false);
 
-        if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
+        Mouse mouse = Mouse.current;
+        if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
             SetCursorLocked(true);
     }
 
     private void HandleLook()
     {
-        if (Cursor.lockState != CursorLockMode.Locked)
+        if (Cursor.lockState != CursorLockMode.Locked || _lookAction == null || !_lookAction.enabled)
             return;
 
-        float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity;
-        float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity;
+        Vector2 lookInput = _lookAction.ReadValue<Vector2>();
+        float mouseX = lookInput.x * mouseSensitivity;
+        float mouseY = lookInput.y * mouseSensitivity;
         transform.Rotate(Vector3.up * mouseX);
 
         _cameraPitch = Mathf.Clamp(_cameraPitch - mouseY, minLookAngle, maxLookAngle);
@@ -146,7 +238,7 @@ public class PlayerMovement : NetworkBehaviour
         if (Time.unscaledTime < _nextServerInputAcceptTime || moveInput.sqrMagnitude > 1.21f)
             return;
 
-        _nextServerInputAcceptTime = Time.unscaledTime + InputSendInterval;
+        _nextServerInputAcceptTime = Time.unscaledTime + MinimumServerInputInterval;
 
         float elapsed = Mathf.Clamp(Time.unscaledTime - _lastInputReceivedTime, 0.01f, 0.25f);
         float yawDelta = Mathf.DeltaAngle(_serverYaw, Mathf.Repeat(requestedYaw, 360f));

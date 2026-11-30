@@ -29,27 +29,39 @@ public class WireTask : MonoBehaviour
     private float localRightSign;
     private bool isDragging;
     private bool isConnected;
+    private bool isInitialized;
 
     private void Start()
     {
+        InitializeTask();
+    }
+
+    private bool InitializeTask()
+    {
+        if (isInitialized)
+            return true;
+
         if (transform.parent == null || wireEnd == null)
         {
             Debug.LogError($"{nameof(WireTask)} requires a parent transform and a Wire_end SpriteRenderer.", this);
             enabled = false;
-            return;
+            return false;
         }
 
         wireCollider = GetComponent<Collider2D>();
-        wireInTransform = wireEnd.transform.parent.Find("Wire_in");
+        Transform wireEndParent = wireEnd.transform.parent;
+        wireInTransform = wireEndParent != null ? wireEndParent.Find("Wire_in") : null;
         wireInRenderer = wireInTransform != null ? wireInTransform.GetComponent<SpriteRenderer>() : null;
         if (wireCollider == null || wireInTransform == null || wireInRenderer == null || wireInRenderer.sprite == null)
         {
             Debug.LogError($"{nameof(WireTask)} requires a Collider2D and a valid Wire_in SpriteRenderer.", this);
             enabled = false;
-            return;
+            return false;
         }
 
-        taskCamera = ResolveTaskCamera();
+        if (taskCamera == null || !taskCamera.isActiveAndEnabled)
+            if (taskCamera == null)
+            taskCamera = ResolveTaskCamera();
         startPoint = transform.parent.position;
         startPosition = transform.position;
         startRotation = transform.rotation;
@@ -58,6 +70,29 @@ public class WireTask : MonoBehaviour
         wireEndStartLocalPosition = wireEnd.transform.localPosition;
         wireInStartLocalPosition = wireInTransform.localPosition;
         wireEndStartSize = wireEnd.size;
+        isInitialized = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Resets the wire endpoint, collider, and completion indicator for a new task session.
+    /// </summary>
+    public void ResetTaskState()
+    {
+        if (!InitializeTask())
+            return;
+
+        isDragging = false;
+        isConnected = false;
+        transform.position = startPosition;
+        transform.rotation = startRotation;
+        wireEnd.transform.localPosition = wireEndStartLocalPosition;
+        wireEnd.size = wireEndStartSize;
+        wireInTransform.localPosition = wireInStartLocalPosition;
+        wireCollider.enabled = true;
+        if (lightOn != null)
+            lightOn.SetActive(false);
+        taskCamera = ResolveTaskCamera();
     }
 
     private void Update()
@@ -89,13 +124,33 @@ public class WireTask : MonoBehaviour
     private Camera ResolveTaskCamera()
     {
         Camera[] cameras = Camera.allCameras;
+        Camera sceneFallback = null;
         foreach (Camera candidate in cameras)
         {
-            if (candidate != null && candidate.isActiveAndEnabled && candidate.gameObject.scene == gameObject.scene)
+            if (candidate != null && candidate.isActiveAndEnabled && candidate.gameObject.scene == gameObject.scene &&
+                candidate.gameObject.name == "Wire Task Camera")
+            {
                 return candidate;
+            }
         }
 
-        return null;
+        foreach (Camera candidate in cameras)
+        {
+            if (candidate == null || !candidate.isActiveAndEnabled || candidate.gameObject.scene != gameObject.scene)
+                continue;
+
+            if (candidate.CompareTag("MainCamera"))
+                return candidate;
+
+            if (sceneFallback == null)
+                sceneFallback = candidate;
+        }
+
+        if (sceneFallback != null)
+            return sceneFallback;
+
+        Camera mainCamera = Camera.main;
+        return mainCamera != null && mainCamera.isActiveAndEnabled ? mainCamera : null;
     }
 
     private bool TryGetPointerWorldPosition(Mouse mouse, out Vector3 pointerPosition)
@@ -138,6 +193,8 @@ public class WireTask : MonoBehaviour
 
             targetWire.CompleteConnection();
             CompleteConnection();
+            if (transform.parent != null)
+                TaskMinigameEvents.NotifyWireConnected(transform.parent.name);
             return;
         }
 
@@ -154,6 +211,7 @@ public class WireTask : MonoBehaviour
 
     private void UpdateWire(Vector3 endpoint)
     {
+        endpoint = ClampEndpointToForwardSide(endpoint);
         Vector3 direction = endpoint - startPoint;
         float distance = direction.magnitude;
         if (distance <= 0.001f)
@@ -174,6 +232,19 @@ public class WireTask : MonoBehaviour
         wireInTransform.localPosition = copperLocalPosition;
     }
 
+    private Vector3 ClampEndpointToForwardSide(Vector3 endpoint)
+    {
+        Vector3 forwardDirection = Vector3.right * localRightSign;
+        Vector3 offsetFromAnchor = endpoint - startPoint;
+        float forwardDistance = Vector3.Dot(offsetFromAnchor, forwardDirection);
+        float minimumForwardDistance = wireEndStartSize.x + copperLength;
+
+        if (forwardDistance < minimumForwardDistance)
+            endpoint += forwardDirection * (minimumForwardDistance - forwardDistance);
+
+        return endpoint;
+    }
+
     private void RetractWire()
     {
         transform.position = startPosition;
@@ -181,6 +252,39 @@ public class WireTask : MonoBehaviour
         wireEnd.transform.localPosition = wireEndStartLocalPosition;
         wireEnd.size = wireEndStartSize;
         wireInTransform.localPosition = wireInStartLocalPosition;
+    }
+
+    /// <summary>
+    /// Finishes the matching wire pair using the host-synchronized connection state.
+    /// </summary>
+    public static void ApplyNetworkConnection(string wireName)
+    {
+        WireTask[] wires = FindObjectsByType<WireTask>(FindObjectsSortMode.None);
+        WireTask firstWire = null;
+        WireTask secondWire = null;
+        foreach (WireTask wire in wires)
+        {
+            if (wire == null || wire.transform.parent == null || wire.transform.parent.name != wireName)
+                continue;
+
+            if (firstWire == null)
+                firstWire = wire;
+            else if (secondWire == null)
+                secondWire = wire;
+        }
+
+        if (firstWire == null || secondWire == null || firstWire.isConnected || secondWire.isConnected ||
+            firstWire.wireCollider == null || secondWire.wireCollider == null)
+        {
+            return;
+        }
+
+        Vector3 firstEndpoint = firstWire.wireCollider.bounds.center;
+        Vector3 secondEndpoint = secondWire.wireCollider.bounds.center;
+        firstWire.UpdateWire(secondEndpoint);
+        secondWire.UpdateWire(firstEndpoint);
+        firstWire.CompleteConnection();
+        secondWire.CompleteConnection();
     }
 
     private void CompleteConnection()
@@ -193,6 +297,5 @@ public class WireTask : MonoBehaviour
             lightOn.SetActive(true);
 
         wireCollider.enabled = false;
-        Destroy(this);
     }
 }

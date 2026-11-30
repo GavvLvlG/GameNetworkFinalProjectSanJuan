@@ -87,8 +87,9 @@ public class PlayerNetworkBridge : NetworkBehaviour
         SceneManager.sceneLoaded -= OnSceneLoaded;
     }
 
-    private void OnDestroy()
+    public override void OnDestroy()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        base.OnDestroy();
     }
 }
