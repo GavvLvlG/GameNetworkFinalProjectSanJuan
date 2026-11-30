@@ -36,8 +36,8 @@
                 {
                     "name": "Jump",
                     "type": "Button",
-                    "id": "3bda2238-6e5d-498c-9c69-706d4dff40df",
-                    "expectedControlType": "Button",
+                    "id": "c6ab3a5c-73bf-47aa-b32a-7b011560fad6",
+                    "expectedControlType": "",
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
@@ -167,7 +167,7 @@
                 },
                 {
                     "name": "",
-                    "id": "7f936f9c-5d41-4b52-9b1d-f1f6a8fc9fb4",
+                    "id": "e80d3f59-1f04-4d4f-9678-04f47d757599",
                     "path": "<Keyboard>/space",
                     "interactions": "",
                     "processors": "",
