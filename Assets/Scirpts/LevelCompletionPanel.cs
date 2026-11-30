@@ -3,9 +3,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-/// <summary>
-/// Controls the Gameplay scene's all-tasks-complete panel and its navigation buttons.
-/// </summary>
 public sealed class LevelCompletionPanel : MonoBehaviour
 {
     private const string CompletionPanelObjectName = "Game Over";
@@ -55,10 +52,6 @@ public sealed class LevelCompletionPanel : MonoBehaviour
         if (_mainMenuButton != null)
             _mainMenuButton.onClick.RemoveListener(ReturnToMainMenu);
     }
-
-    /// <summary>
-    /// Displays the completion panel, releases the cursor, and stops the local player's movement.
-    /// </summary>
     public void ShowPanel()
     {
         if (_completionPanel == null || _hasShownPanel)

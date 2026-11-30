@@ -1,6 +1,7 @@
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.EventSystems;
 
 /// <summary>
 /// Collects owner input and simulates movement on the server to prevent client-authored transform movement.
@@ -162,8 +163,12 @@ public class PlayerMovement : NetworkBehaviour
             SetCursorLocked(false);
 
         Mouse mouse = Mouse.current;
-        if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
+        bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+        if (mouse != null && mouse.leftButton.wasPressedThisFrame &&
+            Cursor.lockState != CursorLockMode.Locked && !pointerOverUi)
+        {
             SetCursorLocked(true);
+        }
     }
 
     private void HandleLook()

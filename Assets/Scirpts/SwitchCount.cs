@@ -36,9 +36,7 @@ public class SwitchCount : MonoBehaviour
         if (instance == this)
             instance = null;
     }
-    /// <summary>
-    /// Applies a local switch delta and notifies listeners when the task becomes complete.
-    /// </summary>
+
     public void SwitchChange(int points)
     {
         onCount = Mathf.Max(0, onCount + points);
@@ -60,10 +58,7 @@ public class SwitchCount : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Resets the switch counter and restores completion feedback for a fresh task session.
-    /// </summary>
-    public void ResetTaskState(int count)
+      public void ResetTaskState(int count)
     {
         onCount = Mathf.Max(0, count);
         hasNotifiedCompletion = false;
@@ -78,9 +73,7 @@ public class SwitchCount : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Applies a host-synchronized switch count without raising another completion event.
-    /// </summary>
+
     public void SetNetworkCount(int count)
     {
         onCount = Mathf.Max(0, count);

@@ -52,9 +52,7 @@ public class StabilizeSteering : MonoBehaviour, IDragHandler, IEndDragHandler
             completionPrompt.SetActive(false);
     }
 
-    /// <summary>
-    /// Restores the steering minigame to its authored crosshair position and visual state.
-    /// </summary>
+    
     public void ResetTaskState()
     {
         isCompleted = false;
@@ -66,9 +64,7 @@ public class StabilizeSteering : MonoBehaviour, IDragHandler, IEndDragHandler
             completionPrompt.SetActive(false);
     }
 
-    /// <summary>
-    /// Moves the crosshair in response to a pointer drag.
-    /// </summary>
+    
     public void OnDrag(PointerEventData eventData)
     {
         if (isCompleted)
@@ -116,9 +112,7 @@ public class StabilizeSteering : MonoBehaviour, IDragHandler, IEndDragHandler
         Debug.Log("Steering Stabilized! Task Complete.", this);
     }
 
-    /// <summary>
-    /// Applies synchronized steering progress without triggering local completion events.
-    /// </summary>
+    
     public static void ApplyNetworkState(Vector2 anchoredPosition, bool completed)
     {
         StabilizeSteering[] steeringTasks = FindObjectsByType<StabilizeSteering>(FindObjectsSortMode.None);

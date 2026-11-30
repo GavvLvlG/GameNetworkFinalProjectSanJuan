@@ -2,10 +2,7 @@ using System;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// Networked item that can be picked up, held, and dropped by players.
-/// All ownership decisions are validated by the server using the RPC sender identity.
-/// </summary>
+
 public class PickupItem : NetworkBehaviour
 {
     private const ulong NoHolder = ulong.MaxValue;
