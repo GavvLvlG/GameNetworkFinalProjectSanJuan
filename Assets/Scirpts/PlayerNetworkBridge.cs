@@ -2,9 +2,10 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using Unity.Cinemachine;
 
 /// <summary>
-/// Restricts local input, cameras, and audio listeners to the owning client while keeping server movement active.
+/// Restricts local input to the owning client and activates only its Cinemachine view while the scene camera renders.
 /// </summary>
 public class PlayerNetworkBridge : NetworkBehaviour
 {
@@ -13,6 +14,7 @@ public class PlayerNetworkBridge : NetworkBehaviour
     private PlayerMovement _movement;
     private PlayerInput _playerInput;
     private Camera[] _playerCameras;
+    private CinemachineCamera[] _playerCinemachineCameras;
     private AudioListener[] _audioListeners;
 
     private void Awake()
@@ -20,6 +22,7 @@ public class PlayerNetworkBridge : NetworkBehaviour
         _movement = GetComponent<PlayerMovement>();
         _playerInput = GetComponent<PlayerInput>();
         _playerCameras = GetComponentsInChildren<Camera>(true);
+        _playerCinemachineCameras = GetComponentsInChildren<CinemachineCamera>(true);
         _audioListeners = GetComponentsInChildren<AudioListener>(true);
 
         if (_movement == null)
@@ -57,13 +60,19 @@ public class PlayerNetworkBridge : NetworkBehaviour
         foreach (Camera playerCamera in _playerCameras)
         {
             if (playerCamera != null)
-                playerCamera.enabled = isLocalOwner;
+                playerCamera.enabled = false;
+        }
+
+        foreach (CinemachineCamera playerCinemachineCamera in _playerCinemachineCameras)
+        {
+            if (playerCinemachineCamera != null)
+                playerCinemachineCamera.enabled = isLocalOwner;
         }
 
         foreach (AudioListener audioListener in _audioListeners)
         {
             if (audioListener != null)
-                audioListener.enabled = isLocalOwner;
+                audioListener.enabled = false;
         }
 
         if (_movement != null)
