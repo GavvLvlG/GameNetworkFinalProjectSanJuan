@@ -11,13 +11,13 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Gameplay.unity
     guid: 9d12540f7948648fda1b3139e6c9044d
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Task test 3.unity
     guid: 27ee59a71903d4e1199d96738036f589
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Task Test.unity
     guid: 1e14524c068ab44059a1c0c7eed36f82
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Tast 2.unity
     guid: 683ad321bcc7b4b43ad9a45fcf688bac
   m_configObjects: {}
