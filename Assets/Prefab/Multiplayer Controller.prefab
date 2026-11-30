@@ -14,8 +14,8 @@ GameObject:
   - component: {fileID: 6933833559647585436}
   - component: {fileID: 283264532123719062}
   - component: {fileID: 8737613703259789326}
-  - component: {fileID: 6636252266872924329}
   - component: {fileID: 6132089773968195130}
+  - component: {fileID: 6636252266872924329}
   - component: {fileID: 6398546242411650749}
   - component: {fileID: 586307329424955512}
   - component: {fileID: 5160811314111883534}
@@ -178,29 +178,6 @@ MonoBehaviour:
   m_DefaultActionMap: Player
   m_SplitScreenIndex: -1
   m_Camera: {fileID: 0}
---- !u!114 &6636252266872924329
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2153059015922141449}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 22bc7b928fbdaa444aa77ae51e51e17e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
-  ShowTopMostFoldoutHeaderGroup: 1
-  moveSpeed: 5
-  sprintSpeed: 8
-  gravity: -20
-  groundedForce: -2
-  playerCamera: {fileID: 7357078367146455234}
-  cameraPivot: {fileID: 1079992226653759562}
-  mouseSensitivity: 2
-  minLookAngle: -80
-  maxLookAngle: 80
-  lockCursorOnStart: 1
 --- !u!114 &6132089773968195130
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -228,6 +205,29 @@ MonoBehaviour:
   AutoObjectParentSync: 1
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
+--- !u!114 &6636252266872924329
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2153059015922141449}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22bc7b928fbdaa444aa77ae51e51e17e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
+  ShowTopMostFoldoutHeaderGroup: 1
+  moveSpeed: 5
+  sprintSpeed: 8
+  gravity: -20
+  groundedForce: -2
+  playerCamera: {fileID: 7357078367146455234}
+  cameraPivot: {fileID: 1079992226653759562}
+  mouseSensitivity: 2
+  minLookAngle: -80
+  maxLookAngle: 80
+  lockCursorOnStart: 1
 --- !u!114 &6398546242411650749
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -292,6 +292,11 @@ MonoBehaviour:
   _interactionCamera: {fileID: 7357078367146455234}
   _pickupResponseTimeout: 1
   _completionDisplaySeconds: 1.5
+  _promptFont: {fileID: 12800000, guid: 3dc47347bfe64401d9913ca545985def, type: 3}
+  _promptFontSize: 26
+  _promptMaxWidth: 760
+  _promptScreenMargin: 16
+  _promptBottomOffset: 24
 --- !u!114 &5160811314111883534
 MonoBehaviour:
   m_ObjectHideFlags: 0

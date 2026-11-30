@@ -95,6 +95,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WireTask
   wireEnd: {fileID: 4354259580673102359}
   lightOn: {fileID: 4933774527279092106}
+  taskCamera: {fileID: 0}
+  dragHitPadding: 0.2
+  connectionRadius: 0.35
 --- !u!1 &878178062669553417
 GameObject:
   m_ObjectHideFlags: 0

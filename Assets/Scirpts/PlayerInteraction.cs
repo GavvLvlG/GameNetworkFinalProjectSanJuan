@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -10,12 +11,20 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public class PlayerInteraction : NetworkBehaviour
 {
+    private const string GameplaySceneName = "Gameplay";
+
     [SerializeField] private float _rotateSensitivity = 0.15f;
     [SerializeField] private float _interactRange = 3f;
     [SerializeField] private Camera _interactionCamera;
     [SerializeField, Min(0f)] private float _pickupResponseTimeout = 1f;
     [SerializeField, Min(0f)] private float _completionDisplaySeconds = 1.5f;
+    [SerializeField, Tooltip("Font used by the toolbox interaction prompts. Leave empty to use the default IMGUI font.")] private Font _promptFont;
+    [SerializeField, Min(1), Tooltip("Font size for the toolbox interaction prompts.")] private int _promptFontSize = 16;
+    [SerializeField, Min(0f), Tooltip("Maximum prompt width in pixels; the box shrinks to fit smaller screens.")] private float _promptMaxWidth = 760f;
+    [SerializeField, Min(0f), Tooltip("Minimum spacing between the prompt box and the screen edges.")] private float _promptScreenMargin = 16f;
+    [SerializeField, Min(0f), Tooltip("Spacing between the bottom of the prompt box and the bottom of the screen.")] private float _promptBottomOffset = 24f;
 
+    private readonly HashSet<string> _completedTaskScenePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private PickupItem _heldItem;
     private Quaternion _heldRotation = Quaternion.identity;
     private InputAction _interactAction;
@@ -26,6 +35,7 @@ public class PlayerInteraction : NetworkBehaviour
     private bool _pickupPending;
     private bool _taskSessionActive;
     private bool _taskCloseRequested;
+    private bool _levelCompletePanelShown;
     private bool _taskControlsSuspended;
     private bool _wasMovementEnabled;
     private bool _wasCameraEnabled;
@@ -104,9 +114,9 @@ public class PlayerInteraction : NetworkBehaviour
     {
         UpdatePickupRequestState();
 
-        if (_taskSessionActive)
+        if (_taskSessionActive || _levelCompletePanelShown)
         {
-            if (_loadedTaskScene.IsValid() && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            if (_taskSessionActive && _loadedTaskScene.IsValid() && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 CloseTaskSession(true);
             return;
         }
@@ -245,6 +255,18 @@ public class PlayerInteraction : NetworkBehaviour
 
     private void OnTaskSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (mode == LoadSceneMode.Single &&
+            string.Equals(scene.name, GameplaySceneName, StringComparison.OrdinalIgnoreCase))
+        {
+            _completedTaskScenePaths.Clear();
+            _levelCompletePanelShown = false;
+            if (_playerMovement != null)
+                _playerMovement.enabled = true;
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
         if (!_taskSessionActive || !string.Equals(scene.path, _requestedTaskScenePath, StringComparison.OrdinalIgnoreCase))
             return;
 
@@ -268,6 +290,9 @@ public class PlayerInteraction : NetworkBehaviour
         if (!_taskSessionActive || _taskCloseRequested)
             return;
 
+        if (!string.IsNullOrWhiteSpace(_requestedTaskScenePath))
+            _completedTaskScenePaths.Add(_requestedTaskScenePath);
+
         if (_completionRoutine != null)
             StopCoroutine(_completionRoutine);
 
@@ -278,7 +303,77 @@ public class PlayerInteraction : NetworkBehaviour
     {
         yield return new WaitForSecondsRealtime(_completionDisplaySeconds);
         _completionRoutine = null;
+        bool allTasksCompleted = HaveCompletedAllRobotTasks();
         CloseTaskSession(true);
+
+        if (!allTasksCompleted || _levelCompletePanelShown)
+            yield break;
+
+        _levelCompletePanelShown = true;
+        LevelCompletionPanel completionPanel = FindFirstObjectByType<LevelCompletionPanel>();
+        if (completionPanel != null)
+            completionPanel.ShowPanel();
+        else
+            Debug.LogError("Gameplay scene is missing the LevelCompletionPanel component.", this);
+    }
+
+    private bool HaveCompletedAllRobotTasks()
+    {
+        Scene gameplayScene = SceneManager.GetSceneByName(GameplaySceneName);
+        if (!gameplayScene.IsValid() || !gameplayScene.isLoaded)
+            return false;
+
+        HashSet<string> requiredTaskScenePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (GameObject root in gameplayScene.GetRootGameObjects())
+        {
+            RobotTaskInteractable[] robotTasks = root.GetComponentsInChildren<RobotTaskInteractable>(true);
+            foreach (RobotTaskInteractable robotTask in robotTasks)
+            {
+                if (robotTask != null && !string.IsNullOrWhiteSpace(robotTask.TaskScenePath))
+                    requiredTaskScenePaths.Add(robotTask.TaskScenePath);
+            }
+        }
+
+        return requiredTaskScenePaths.Count > 0 && requiredTaskScenePaths.IsSubsetOf(_completedTaskScenePaths);
+    }
+
+    /// <summary>
+    /// Requests a network-safe restart of the gameplay scene.
+    /// </summary>
+    public void RequestLevelRestart(string gameplaySceneName)
+    {
+        if (!IsOwner || string.IsNullOrWhiteSpace(gameplaySceneName))
+            return;
+
+        NetworkManager networkManager = NetworkManager.Singleton;
+        if (networkManager == null || !networkManager.IsListening)
+        {
+            SceneManager.LoadScene(gameplaySceneName, LoadSceneMode.Single);
+            return;
+        }
+
+        if (IsServer)
+            LoadGameplaySceneOnServer(gameplaySceneName);
+        else
+            RequestLevelRestartRpc(gameplaySceneName);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void RequestLevelRestartRpc(string gameplaySceneName)
+    {
+        LoadGameplaySceneOnServer(gameplaySceneName);
+    }
+
+    private static void LoadGameplaySceneOnServer(string gameplaySceneName)
+    {
+        NetworkManager networkManager = NetworkManager.Singleton;
+        if (networkManager == null || !networkManager.IsListening || !networkManager.IsHost || networkManager.SceneManager == null)
+        {
+            Debug.LogError("A listening host with network scene management is required to restart multiplayer gameplay.");
+            return;
+        }
+
+        networkManager.SceneManager.LoadScene(gameplaySceneName, LoadSceneMode.Single);
     }
 
     private void CloseTaskSession(bool unloadScene)
@@ -421,7 +516,7 @@ public class PlayerInteraction : NetworkBehaviour
 
     private void OnGUI()
     {
-        if (!IsOwner || _taskSessionActive)
+        if (!IsOwner || _taskSessionActive || _levelCompletePanelShown)
             return;
 
         string message = null;
@@ -443,10 +538,23 @@ public class PlayerInteraction : NetworkBehaviour
         if (string.IsNullOrEmpty(message))
             return;
 
-        GUIStyle style = GUI.skin.box;
-        style.alignment = TextAnchor.MiddleCenter;
-        style.fontSize = 16;
-        GUI.Box(new Rect((Screen.width - 500f) * 0.5f, Screen.height - 76f, 500f, 44f), message, style);
+        GUIStyle style = new GUIStyle(GUI.skin.box)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            font = _promptFont != null ? _promptFont : GUI.skin.box.font,
+            fontSize = Mathf.Max(1, _promptFontSize),
+            wordWrap = true
+        };
+
+        float screenMargin = Mathf.Max(0f, _promptScreenMargin);
+        float boxWidth = Mathf.Min(
+            Mathf.Max(1f, _promptMaxWidth),
+            Mathf.Max(1f, Screen.width - screenMargin * 2f));
+        float boxHeight = Mathf.Ceil(style.CalcHeight(new GUIContent(message), boxWidth)) + 8f;
+        float boxX = (Screen.width - boxWidth) * 0.5f;
+        float boxY = Mathf.Max(screenMargin, Screen.height - boxHeight - _promptBottomOffset);
+
+        GUI.Box(new Rect(boxX, boxY, boxWidth, boxHeight), message, style);
     }
 
     private bool IsLookingAtAvailableToolbox()
